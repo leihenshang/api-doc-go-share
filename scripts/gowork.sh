@@ -29,9 +29,11 @@ if [[ ! -d "$SERVER" || ! -d "$CLIENT" ]]; then
     exit 1
 fi
 
-# go.work 的 go 版本必须 >= 各模块 go.mod 的声明（否则 workspace 模式直接报错），
-# 取服务端声明值（当前是最高的那个）。
-GOVER="$(grep -m1 '^go ' "$SERVER/go.mod" | awk '{print $2}')"
+# go.work 的 go 版本必须 >= 各模块 go.mod 的声明（否则 workspace 模式直接报错）。
+# 取三者最大值：任一模块单独升级 Go（例如客户端接入要求 1.27+ 的 UI 框架）时，
+# 固定取服务端会让整个 workspace 立刻编译失败。
+GOVER="$(grep -h -m1 '^go ' "$SERVER/go.mod" "$CLIENT/go.mod" "$SHARE_DIR/go.mod" |
+    awk '{print $2}' | sort -V | tail -1)"
 
 cat > "$TARGET/go.work" <<WORK
 // 自动生成（api-doc-go-share/scripts/gowork.sh），勿手工编辑、勿提交到任何仓库。
