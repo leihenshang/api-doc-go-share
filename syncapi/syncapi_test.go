@@ -99,8 +99,8 @@ func TestConstants(t *testing.T) {
 	want := map[string]string{
 		"group": TypeGroup, "api": TypeAPI, "doc": TypeDoc,
 		"example": TypeExample, "variable": TypeVariable, "variable_env": TypeVarEnv,
-		"field_mapping": TypeFieldMapping,
-		"upsert":        OpUpsert, "delete": OpDelete,
+		"field_mapping": TypeFieldMapping, "defaults": TypeDefaults,
+		"upsert": OpUpsert, "delete": OpDelete,
 		"ok": StatusOK, "conflict": StatusConflict, "rejected": StatusRejected,
 	}
 	for k, v := range want {

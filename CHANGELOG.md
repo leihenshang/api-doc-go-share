@@ -2,6 +2,20 @@
 
 本库遵循[语义化版本](https://semver.org/lang/zh-CN/)：破坏性变更必须两个消费方（服务端 / 客户端）同步升级，库内不保留兼容分支。
 
+## [v0.16.0] - 2026-12-18
+
+### 新增（向后兼容）
+
+- **`syncapi.TypeDefaults`**：补齐缺失的 `defaults` 实体类型常量（集合级公共参数，项目级单例、
+  服务端权威，不经 `change_log` 推送）。此前服务端在 `model/sync.go` 自行定义该字面量、
+  客户端用字面量匹配；现在类型常量全部以 `syncapi` 为唯一真源。
+- **`syncapi` 新增 `extra.go`**：`payload.extra` 的键名常量（`ExtraKeyDesc` / `ExtraKeyParams` /
+  `ExtraKeyBodyFields` 等全套键）与行结构（`HeaderRow` / `ParamRow` / `FormRow` /
+  `BodyFieldRow` / `RespParamRow` / `AuthRow` / `SettingsRow` / `ScriptRow` /
+  `ScriptVar` / `AssertRow`）。服务端 `sync_payload` 与客户端 `sync_fields` 改为 alias
+  到这里，键名/行字段的唯一真源收拢到共享库。
+- 协议键集不变（`Proto` 仍为 1）。
+
 ## [v0.15.3] - 2026-11-04
 
 ### 说明

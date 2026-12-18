@@ -25,6 +25,9 @@ const (
 	TypeVarEnv   = "variable_env"
 	// TypeFieldMapping 项目级字段字典（field_mapping 表）：field/type/description。
 	TypeFieldMapping = "field_mapping"
+	// TypeDefaults 集合级公共参数（项目级单例、服务端权威）：不经 change_log 推送，
+	// 由服务端在每次增量/快照响应里附带当前值，客户端按 uid 幂等覆盖本地镜像。
+	TypeDefaults = "defaults"
 )
 
 // 操作类型。
