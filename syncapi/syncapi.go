@@ -13,7 +13,10 @@ package syncapi
 import "encoding/json"
 
 // Proto 当前同步协议版本（能力协商用，服务端 /meta 回传，客户端校验下限）。
-const Proto = 1
+// v2：请求级变量改走 variable 表（scope=1 + api_uid），移除 extra.vars 通道；
+//
+//	OpResult 增加 uid（服务端复用已有行时回传规范 ext_uid）。
+const Proto = 2
 
 // 条目类型（entity_type / push 的 type 字段取值）。
 const (
@@ -28,6 +31,18 @@ const (
 	// TypeDefaults 集合级公共参数（项目级单例、服务端权威）：不经 change_log 推送，
 	// 由服务端在每次增量/快照响应里附带当前值，客户端按 uid 幂等覆盖本地镜像。
 	TypeDefaults = "defaults"
+)
+
+// 变量作用域（variable 条目的 Payload.Scope）。两级项目变量用 EnvUID 区分：
+// EnvUID 为空 = 集合/项目通用（客户端集合级），非空 = 具体环境的变量。
+//
+//	请求级：APIUID 必填（指向接口），仅对该接口生效
+//	项目级：EnvUID 为空=集合级，非空=环境级
+//	分组级：GroupUID 必填（指向目录分组），仅对分组及其子分组生效
+const (
+	VarScopeRequest = 1
+	VarScopeProject = 2
+	VarScopeFolder  = 3
 )
 
 // 操作类型。
@@ -116,6 +131,10 @@ type OpResult struct {
 	ItemRev int64           `json:"item_rev,omitempty"`
 	Reason  string          `json:"reason,omitempty"`
 	Server  json.RawMessage `json:"server,omitempty"` // conflict 时的服务端版本
+	// UID 服务端落库后的规范 ext_uid（ok 时可选返回）：客户端推送的 op.uid 若与服务端
+	// 已有同名行（例如 Web 先建的随机 UUID）不同，服务端会复用该行并在这里回传其真实 uid，
+	// 客户端据此更新本地身份，后续删除/冲突才能对上同一条。
+	UID string `json:"uid,omitempty"`
 }
 
 // PushResp push 响应体。
@@ -167,9 +186,8 @@ type Payload struct {
 	// 项目级单例、服务端权威：客户端只读落地到本地清单，发送时在「请求未覆盖」时套用。
 	// 空串 = 未设置（客户端据此可清空本地镜像）。
 	Defaults string `json:"defaults,omitempty"`
-	// Scope 变量作用域：1=请求级 2=项目级 3=全局（跨项目）。
-	// 全局变量的 project_id=0，既不在项目变更流里、也不在项目快照的按项目取数里，
-	// 故由服务端在每次增量响应里额外附带（见 service/sync.go 的 globalVarItems）。
+	// Scope 变量作用域，取值见 VarScope* 常量（1=请求级 2=项目级 3=分组级）。
+	// 项目级用 EnvUID 区分集合/环境；APIUID 为请求变量所属接口；GroupUID 为分组变量所属分组。
 	Scope int `json:"scope,omitempty"`
 	// Redacted 为真表示服务端没有下发明文敏感值（调用方无明文权限，审核 H-11）：
 	// 客户端必须保留本地已有值，不得用空值/掩码值覆盖。密文（enc:v1:）始终原样回传。

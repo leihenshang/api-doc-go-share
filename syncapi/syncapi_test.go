@@ -65,8 +65,8 @@ func TestWireKeys(t *testing.T) {
 		[]string{"op_id", "op", "type", "uid", "base_rev", "payload"})
 
 	assertKeys(t, "OpResult", keysOf(t, OpResult{
-		OpID: "o", Status: StatusConflict, ItemRev: 5, Reason: "r", Server: json.RawMessage(`{}`),
-	}), []string{"op_id", "status", "item_rev", "reason", "server"})
+		OpID: "o", Status: StatusConflict, ItemRev: 5, Reason: "r", Server: json.RawMessage(`{}`), UID: "u",
+	}), []string{"op_id", "status", "item_rev", "reason", "server", "uid"})
 
 	assertKeys(t, "PushResp", keysOf(t, PushResp{Results: []OpResult{}, Cursor: 9}),
 		[]string{"results", "cursor"})
@@ -108,7 +108,7 @@ func TestConstants(t *testing.T) {
 			t.Fatalf("常量值应为 %q，got %q", k, v)
 		}
 	}
-	if Proto != 1 {
+	if Proto != 2 {
 		t.Fatalf("Proto 改动属于协议升级，需同步两端，got %d", Proto)
 	}
 }

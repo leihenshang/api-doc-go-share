@@ -17,14 +17,28 @@ import (
 )
 
 // Scope 变量作用域，同时决定解析顺序（Rank 越小越优先）。
+//
+// 四层语义与两端一致：
+//
+//	请求级 > 分组级（近者优先）> 集合级（服务端项目通用 env_id=0）> 环境级
+//
+// 应用级全局变量已移除；「集合」在服务端对应项目的通用变量（env_id=0），
+// 排在环境之上、分组之下。
 type Scope int
 
-// 四层优先级：请求级 > 项目当前环境 > 项目通用（EnvID=0）> 全局。
 const (
 	ScopeRequest Scope = iota + 1
-	ScopeProjectEnv
-	ScopeProjectCommon
-	ScopeGlobal
+	ScopeFolder
+	ScopeCollection
+	ScopeEnvironment
+)
+
+// 各层级的基准排名（越小越优先）。分组层在基准上叠加 Depth：0=最近祖先。
+const (
+	RankRequest     = 1
+	RankFolderBase  = 10
+	RankCollection  = 1000
+	RankEnvironment = 1001
 )
 
 // MaskedValue 敏感值对外展示的掩码。
@@ -43,7 +57,8 @@ type Var struct {
 	Name    string
 	Value   string
 	Scope   Scope
-	EnvID   uint64 // 仅 ScopeProjectEnv 有意义，指向所属环境
+	EnvID   uint64 // 仅 ScopeEnvironment 有意义，指向所属环境
+	Depth   int    // 仅 ScopeFolder 有意义：接口所在分组=0，父分组=1，以此类推
 	Enabled bool
 	Secret  bool
 }
@@ -72,22 +87,26 @@ func Build(vars []Var, envID uint64) *Table {
 }
 
 // Rank 返回变量在 envID 下的优先级；ok 为 false 表示该变量不参与本次解析。
+// 分组变量的 Depth 由调用方按接口祖先链计算（0=接口所在分组）；非祖先分组不应进入解析表。
 func Rank(v Var, envID uint64) (int, bool) {
 	if !v.Enabled {
 		return 0, false
 	}
 	switch v.Scope {
 	case ScopeRequest:
-		return 1, true
-	case ScopeProjectEnv:
+		return RankRequest, true
+	case ScopeFolder:
+		if v.Depth < 0 {
+			return 0, false
+		}
+		return RankFolderBase + v.Depth, true
+	case ScopeCollection:
+		return RankCollection, true
+	case ScopeEnvironment:
 		if envID > 0 && v.EnvID == envID {
-			return 2, true
+			return RankEnvironment, true
 		}
 		return 0, false
-	case ScopeProjectCommon:
-		return 3, true
-	case ScopeGlobal:
-		return 4, true
 	}
 	return 0, false
 }

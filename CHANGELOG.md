@@ -2,6 +2,20 @@
 
 本库遵循[语义化版本](https://semver.org/lang/zh-CN/)：破坏性变更必须两个消费方（服务端 / 客户端）同步升级，库内不保留兼容分支。
 
+## [v0.17.0] - 2026-12-24
+
+### 破坏性变更（同步协议 Proto 1 → 2，两端同步升级；不考虑旧数据兼容）
+
+- **请求级变量通道统一**：请求变量改走同步 `variable` 条目（`scope=1` + `api_uid`），
+  移除 `syncapi.ExtraKeyVars` / `ScriptVar`（API extra 不再携带 `vars`）。
+- **`syncapi.OpResult` 新增 `uid`**：服务端复用同作用域同名已有行（如 Web 先建的随机 UUID）时
+  回传规范 `ext_uid`，客户端更新本地身份，避免两端反复改写 `ext_uid`。
+- **`syncapi` 新增变量作用域常量**：`VarScopeRequest=1`、`VarScopeProject=2`、`VarScopeFolder=3`
+  （项目级用 `env_uid` 是否为空区分集合级/环境级）。
+- **`varx` 作用域与优先级重做**：`ScopeRequest / ScopeFolder / ScopeCollection / ScopeEnvironment`；
+  `Var` 新增 `Depth`（分组距离，0=最近祖先）；`Rank` 返回 请求(1) > 分组(10+Depth) > 集合(1000) > 环境(1001)。
+  服务端与共享测试改为调用此唯一实现；移除旧的 `ScopeProjectEnv/ScopeProjectCommon/ScopeGlobal` 与 `ScopeGlobal` 层。
+
 ## [v0.16.0] - 2026-12-18
 
 ### 新增（向后兼容）

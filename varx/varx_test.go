@@ -14,8 +14,8 @@ func fixedBuiltins() Builtins {
 
 func TestResolveBasic(t *testing.T) {
 	table := Build([]Var{
-		{Name: "host", Value: "http://127.0.0.1:8000", Scope: ScopeProjectCommon, Enabled: true},
-		{Name: "name", Value: "alice", Scope: ScopeProjectCommon, Enabled: true},
+		{Name: "host", Value: "http://127.0.0.1:8000", Scope: ScopeCollection, Enabled: true},
+		{Name: "name", Value: "alice", Scope: ScopeCollection, Enabled: true},
 	}, 0)
 	got, missing := table.Resolve("{{host}}/users?name={{name}}&x={{missing}}")
 	if got != "http://127.0.0.1:8000/users?name=alice&x={{missing}}" {
@@ -38,7 +38,7 @@ func TestResolveEmptyValueIsDefined(t *testing.T) {
 // TestResolveDefaults G5 默认值语法 {{name:默认}}：已定义忽略默认；未定义取默认且不算缺失；
 // 未知内置名有默认同样兜底；无默认的维持旧行为（保留原文 + 记缺失 / 原样）。
 func TestResolveDefaults(t *testing.T) {
-	table := Build([]Var{{Name: "host", Value: "h1", Scope: ScopeProjectCommon, Enabled: true}}, 0)
+	table := Build([]Var{{Name: "host", Value: "h1", Scope: ScopeCollection, Enabled: true}}, 0)
 	got, missing := ResolveWithBuiltins(
 		"{{host:h2}}|{{port:8080}}|{{$unknown:fb}}|{{nobuf}}|{{host:}}", table, fixedBuiltins())
 	if want := "h1|8080|fb|{{nobuf}}|h1"; got != want {
@@ -49,40 +49,51 @@ func TestResolveDefaults(t *testing.T) {
 	}
 }
 
-// TestBuildPrecedence 四层优先级：请求 > 项目当前环境 > 项目通用 > 全局；其它环境的变量不参与。
+// TestBuildPrecedence 四层优先级：请求 > 分组（近者优先）> 集合 > 环境；其它环境的变量不参与。
 func TestBuildPrecedence(t *testing.T) {
 	vars := []Var{
-		{Name: "token", Value: "global", Scope: ScopeGlobal, Enabled: true},
-		{Name: "token", Value: "common", Scope: ScopeProjectCommon, Enabled: true},
-		{Name: "token", Value: "test-env", Scope: ScopeProjectEnv, EnvID: 2, Enabled: true},
-		{Name: "token", Value: "dev-env", Scope: ScopeProjectEnv, EnvID: 1, Enabled: true},
+		{Name: "token", Value: "env", Scope: ScopeEnvironment, EnvID: 1, Enabled: true},
+		{Name: "token", Value: "collection", Scope: ScopeCollection, Enabled: true},
+		{Name: "token", Value: "far-folder", Scope: ScopeFolder, Depth: 1, Enabled: true},
+		{Name: "token", Value: "near-folder", Scope: ScopeFolder, Depth: 0, Enabled: true},
 		{Name: "token", Value: "request", Scope: ScopeRequest, Enabled: true},
 		{Name: "off", Value: "x", Scope: ScopeRequest, Enabled: false},
-		{Name: "off", Value: "global", Scope: ScopeGlobal, Enabled: true},
+		{Name: "off", Value: "collection", Scope: ScopeCollection, Enabled: true},
 	}
-	cases := map[uint64]string{1: "request", 2: "request", 0: "request"}
-	for envID, want := range cases {
+	for envID, want := range map[uint64]string{1: "request", 2: "request", 0: "request"} {
 		v, ok := Build(vars, envID).get("token")
 		if !ok || v.Value != want {
 			t.Fatalf("envID=%d token = %q ok=%v, want %q", envID, v.Value, ok, want)
 		}
 	}
-	// 禁用变量不参与（保留全局值）。
-	if v, _ := Build(vars, 1).get("off"); v.Value != "global" {
+	// 禁用变量不参与（保留集合值）。
+	if v, _ := Build(vars, 1).get("off"); v.Value != "collection" {
 		t.Fatalf("禁用的请求级变量不应参与解析，got %q", v.Value)
 	}
-	// 去掉请求级后，按环境取值 / 回落通用。
-	lower := []Var{vars[0], vars[1], vars[2], vars[3], vars[6]}
-	for envID, want := range map[uint64]string{1: "dev-env", 2: "test-env", 0: "common"} {
-		if v, _ := Build(lower, envID).get("token"); v.Value != want {
-			t.Fatalf("envID=%d token = %q, want %q", envID, v.Value, want)
+	// 去掉请求级：近分组 > 远分组；再去掉分组：集合胜环境。
+	withoutRequest := []Var{vars[0], vars[1], vars[2], vars[3]}
+	if v, _ := Build(withoutRequest, 1).get("token"); v.Value != "near-folder" {
+		t.Fatalf("近分组应胜远分组，got %q", v.Value)
+	}
+	withoutFolder := []Var{vars[0], vars[1], vars[6]}
+	for envID, want := range map[uint64]string{1: "collection", 2: "collection", 0: "collection"} {
+		if v, _ := Build(withoutFolder, envID).get("token"); v.Value != want {
+			t.Fatalf("envID=%d token = %q, want %q（集合应胜环境）", envID, v.Value, want)
 		}
+	}
+	// 只有环境时匹配当前环境。
+	envOnly := []Var{vars[0], vars[6]}
+	if v, _ := Build(envOnly, 1).get("token"); v.Value != "env" {
+		t.Fatalf("envID=1 应命中环境变量，got %q", v.Value)
+	}
+	if _, ok := Build(envOnly, 2).get("token"); ok {
+		t.Fatal("envID=2 不应参与 envID=1 的环境变量")
 	}
 }
 
 // TestBuildProjectEnvOutOfScope 绑定其它环境的变量在不匹配的 envID 下不参与。
 func TestBuildProjectEnvOutOfScope(t *testing.T) {
-	vars := []Var{{Name: "host", Value: "dev", Scope: ScopeProjectEnv, EnvID: 7, Enabled: true}}
+	vars := []Var{{Name: "host", Value: "dev", Scope: ScopeEnvironment, EnvID: 7, Enabled: true}}
 	if _, ok := Build(vars, 0).get("host"); ok {
 		t.Fatal("envID=0 时绑定具体环境的变量不应参与解析")
 	}
@@ -150,9 +161,9 @@ func resolve(vars []Var, text string) (string, []string) {
 // 嵌套变量：{{api}} 的值里引用 {{host}}，应递归展开。
 func TestNestedResolve(t *testing.T) {
 	tbl := Build([]Var{
-		{Name: "host", Value: "http://x.com", Scope: ScopeProjectCommon, Enabled: true},
-		{Name: "api", Value: "{{host}}/v1", Scope: ScopeProjectCommon, Enabled: true},
-		{Name: "deep", Value: "{{api}}/users", Scope: ScopeProjectCommon, Enabled: true},
+		{Name: "host", Value: "http://x.com", Scope: ScopeCollection, Enabled: true},
+		{Name: "api", Value: "{{host}}/v1", Scope: ScopeCollection, Enabled: true},
+		{Name: "deep", Value: "{{api}}/users", Scope: ScopeCollection, Enabled: true},
 	}, 0)
 	got, missing := tbl.Resolve("{{deep}}")
 	if got != "http://x.com/v1/users" {
@@ -166,8 +177,8 @@ func TestNestedResolve(t *testing.T) {
 // 循环引用：a→b→a，有环时保留原文不 panic。
 func TestNestedResolveCycle(t *testing.T) {
 	tbl := Build([]Var{
-		{Name: "a", Value: "{{b}}", Scope: ScopeProjectCommon, Enabled: true},
-		{Name: "b", Value: "{{a}}", Scope: ScopeProjectCommon, Enabled: true},
+		{Name: "a", Value: "{{b}}", Scope: ScopeCollection, Enabled: true},
+		{Name: "b", Value: "{{a}}", Scope: ScopeCollection, Enabled: true},
 	}, 0)
 	got, _ := tbl.Resolve("{{a}}")
 	if got == "" {
@@ -177,7 +188,7 @@ func TestNestedResolveCycle(t *testing.T) {
 
 // TestResolveCycleKeepsLiteral 审核 H-3：自引用环保留原文并记缺失（不再是按深度截出的半展开串）。
 func TestResolveCycleKeepsLiteral(t *testing.T) {
-	tbl := Build([]Var{{Name: "a", Value: "x{{a}}", Scope: ScopeProjectCommon, Enabled: true}}, 0)
+	tbl := Build([]Var{{Name: "a", Value: "x{{a}}", Scope: ScopeCollection, Enabled: true}}, 0)
 	got, missing := tbl.Resolve("{{a}}")
 	if got != "x{{a}}" {
 		t.Fatalf("环应输出 x{{a}}（内层保留原文），got %q", got)
@@ -193,10 +204,10 @@ func TestResolveNoExponentialBlowup(t *testing.T) {
 	for i := 1; i <= 9; i++ {
 		vars = append(vars, Var{
 			Name: "v" + string(rune('0'+i)), Value: strings.Repeat("{{v"+string(rune('0'+i+1))+"}}", 10),
-			Scope: ScopeProjectCommon, Enabled: true,
+			Scope: ScopeCollection, Enabled: true,
 		})
 	}
-	vars = append(vars, Var{Name: "v10", Value: "x", Scope: ScopeProjectCommon, Enabled: true})
+	vars = append(vars, Var{Name: "v10", Value: "x", Scope: ScopeCollection, Enabled: true})
 	done := make(chan string, 1)
 	go func() {
 		got, _ := ResolveWithBuiltins("{{v1}}", Build(vars, 0), DefaultBuiltins())
@@ -226,8 +237,8 @@ func TestBuiltinsPartialNoPanic(t *testing.T) {
 // TestWideNames 审核 H-4：含 `-`/`.` 的变量名在共享库内原生解析，两端语义统一。
 func TestWideNames(t *testing.T) {
 	tbl := Build([]Var{
-		{Name: "clxone-ipam", Value: "10.0.0.1", Scope: ScopeProjectCommon, Enabled: true},
-		{Name: "a.b", Value: "nested", Scope: ScopeProjectCommon, Enabled: true},
+		{Name: "clxone-ipam", Value: "10.0.0.1", Scope: ScopeCollection, Enabled: true},
+		{Name: "a.b", Value: "nested", Scope: ScopeCollection, Enabled: true},
 	}, 0)
 	got, missing := tbl.Resolve("http://{{clxone-ipam}}/{{a.b}}/{{x-y}}")
 	if got != "http://10.0.0.1/nested/{{x-y}}" {

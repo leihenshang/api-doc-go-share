@@ -28,7 +28,6 @@ const (
 	ExtraKeyAuth     = "auth"     // AuthRow 的 JSON 文本
 	ExtraKeySettings = "settings" // SettingsRow 的 JSON 文本
 	ExtraKeyScript   = "script"   // ScriptRow 的 JSON 文本
-	ExtraKeyVars     = "vars"     // []ScriptVar 的 JSON 文本
 	ExtraKeyAsserts  = "asserts"  // []AssertRow 的 JSON 文本
 
 	// 响应侧文档。
@@ -45,7 +44,7 @@ const (
 var ExtraKeys = []string{
 	ExtraKeyDesc, ExtraKeySummary, ExtraKeyHeaders, ExtraKeyParams,
 	ExtraKeyBodyType, ExtraKeyBody, ExtraKeyBodyForm, ExtraKeyBodyDescs, ExtraKeyBodyFields,
-	ExtraKeyAuth, ExtraKeySettings, ExtraKeyScript, ExtraKeyVars, ExtraKeyAsserts,
+	ExtraKeyAuth, ExtraKeySettings, ExtraKeyScript, ExtraKeyAsserts,
 	ExtraKeyRetType, ExtraKeyRetParams, ExtraKeyRetSample, ExtraKeyRetContentType,
 	ExtraKeyProtocol,
 }
@@ -122,13 +121,6 @@ type SettingsRow struct {
 type ScriptRow struct {
 	PreRequest   string `json:"preRequest,omitempty"`
 	PostResponse string `json:"postResponse,omitempty"`
-}
-
-// ScriptVar 脚本变量行。
-type ScriptVar struct {
-	Name    string `json:"name"`
-	Value   string `json:"value"`
-	Enabled bool   `json:"enabled"`
 }
 
 // AssertRow 断言行。

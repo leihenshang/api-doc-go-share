@@ -23,9 +23,9 @@ if [[ "${1:-}" == "--off" ]]; then
 fi
 
 SERVER="$PARENT/api-doc-go/server"
-CLIENT="$PARENT/api-doc-go-client"
+CLIENT="$PARENT/api-doc-mygo"
 if [[ ! -d "$SERVER" || ! -d "$CLIENT" ]]; then
-    echo "找不到下游仓库：期望 $SERVER 与 $CLIENT 同时存在" >&2
+    echo "找不到下游仓库：期望 $SERVER 与 $CLIENT 同时存在（api-doc-go/server、api-doc-mygo）" >&2
     exit 1
 fi
 
